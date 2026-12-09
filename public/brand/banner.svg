@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-label="04HM4N — local file vault">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12141a"/>
+      <stop offset="0.55" stop-color="#0a0b0f"/>
+      <stop offset="1" stop-color="#070709"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="1279" height="419" rx="26" fill="url(#plate)" stroke="#2a2d36"/>
+  <g transform="translate(90,70) scale(0.42)">
+    <g fill="none" stroke="#f4f4f6" stroke-width="22" stroke-linecap="round">
+      <path d="M186 223v-24a70 70 0 0 1 140 0v24"/>
+      <rect x="136" y="223" width="240" height="160" rx="30"/>
+    </g>
+    <circle cx="256" cy="287" r="19" fill="#f4f4f6"/>
+    <rect x="247" y="299" width="18" height="36" rx="9" fill="#f4f4f6"/>
+  </g>
+  <g transform="translate(360,120) scale(0.92)">
+    <g fill="none" stroke="#f4f4f6" stroke-width="10" stroke-linecap="butt" stroke-linejoin="miter">
+      <rect x="5" y="5" width="50" height="70" rx="12"/>
+      <path d="M82 5v44M70 49h50M108 5v70"/>
+      <path d="M145 5v70M195 5v70M145 40h50"/>
+      <path d="M215 75V5M265 75V5M215 5l25 34 25-34"/>
+      <path d="M292 5v44M280 49h50M318 5v70"/>
+      <path d="M355 75V5l50 70V5"/>
+    </g>
+  </g>
+  <text x="362" y="226" fill="#8b8f9a" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" letter-spacing="6">LOCAL FILE VAULT</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" letter-spacing="1.4" fill="#8b8f9a">
+    <rect x="362" y="268" width="164" height="38" rx="4" fill="#0b0c10" stroke="#2a2d36"/>
+    <text x="380" y="292">AES-256-GCM</text>
+    <rect x="538" y="268" width="152" height="38" rx="4" fill="#0b0c10" stroke="#2a2d36"/>
+    <text x="556" y="292">PBKDF2 300K</text>
+    <rect x="702" y="268" width="152" height="38" rx="4" fill="#0b0c10" stroke="#2a2d36"/>
+    <text x="720" y="292">NO UPLOAD</text>
+  </g>
+</svg>

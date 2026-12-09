@@ -1,0 +1,17 @@
+{
+  "name": "04hm4n",
+  "version": "2.0.0",
+  "description": "Local file sealing with AES-256-GCM. No server, no account.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "04hm4n": "bin/04hm4n.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test",
+    "cli": "node bin/04hm4n.mjs"
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "name": "04hm4n-desktop",
+  "productName": "04HM4N",
+  "version": "2.0.0",
+  "private": true,
+  "description": "04HM4N deskop shell: local file vault with AES-256-GCM, no upload",
+  "author": "04HM4N",
+  "license": "UNLICENSED",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:linux": "electron-builder --linux AppImage --publish never",
+    "dist:win": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "site.freebuff.04hm4n",
+    "productName": "04HM4N",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../public",
+        "to": "public"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "04HM4N",
+        "name": "04HM4N Container",
+        "description": "Verschlüsselter 04HM4N-Container",
+        "role": "Editor"
+      }
+    ],
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Utility",
+      "synopsis": "Lokaler Dateitresor mit AES-256-GCM"
+    },
+    "win": {
+      "target": ["nsis"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

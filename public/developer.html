@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="04HM4N v2 — Whitepaper und Spezifikation des lokalen Containers: AES-256-GCM, PBKDF2-SHA-256, Chunked Streaming, kein Server.">
+  <title>Whitepaper — 04HM4N v2</title>
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="pages.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-top">
+      <a class="site-brand" href="/">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4.5" y="10.5" width="15" height="9.5" rx="1.5"></rect>
+            <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"></path>
+          </svg>
+        </span>
+        <span class="txt"><strong>04HM4N</strong><em>local file vault</em></span>
+      </a>
+      <nav class="site-nav" aria-label="Hauptnavigation">
+        <a href="/">Tool</a>
+        <a href="/developer" aria-current="page">Whitepaper</a>
+        <a href="/brand">Brand</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <span class="eyebrow">Spezifikation · v2</span>
+      <h1>Format, Kryptografie und Grenzen des lokalen Containers.</h1>
+      <p class="lede">04HM4N versiegelt eine Datei mit einem Passwort und gibt einen einzigen Container zurück.
+        Es gibt keinen Server, kein Konto und keinen Schlüsselbund. Seit v2 läuft die Arbeit in Blöcken,
+        damit auch sehr große Dateien mit wenig Speicher durchlaufen. Diese Seite beschreibt das Format
+        so genau, dass eine zweite Implementierung byte-gleich arbeiten kann.</p>
+      <div class="chips">
+        <span class="chip">Container v2</span>
+        <span class="chip">Chunked · 4 MiB</span>
+        <span class="chip">AES-256-GCM</span>
+        <span class="chip">PBKDF2-SHA-256 · 300.000</span>
+        <span class="chip">Kein Upload</span>
+      </div>
+      <p class="lede" style="margin-top:16px">
+        <a href="/knowledge/04hm4n-format.md" download>Spezifikation als .md herunterladen</a>
+      </p>
+    </section>
+
+    <div class="layout">
+      <aside class="toc">
+        <p class="toc-title">Inhalt</p>
+        <ol>
+          <li><a href="#was">Was 04HM4N ist</a></li>
+          <li><a href="#versionen">Zwei Container</a></li>
+          <li><a href="#container">Der v2-Container</a></li>
+          <li><a href="#payload">Der Payload</a></li>
+          <li><a href="#krypto">Kryptografie</a></li>
+          <li><a href="#nachbauen">Selbst nachbauen</a></li>
+          <li><a href="#vektor">Testvektor</a></li>
+          <li><a href="#fehler">Fehler und Erkennung</a></li>
+          <li><a href="#bedrohung">Bedrohungsmodell</a></li>
+          <li><a href="#grenzen">Grenzen</a></li>
+          <li><a href="#werkzeuge">Browser, CLI, Desktop</a></li>
+          <li><a href="#discord">Discord-Bot</a></li>
+          <li><a href="#version">Versionierung</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ol>
+      </aside>
+
+      <main class="doc">
+        <section class="sec" id="was">
+          <h2><span class="num">01</span>Was 04HM4N ist</h2>
+          <p>04HM4N ist ein Datei-Format und ein Werkzeug für den einfachsten Fall:
+            <strong>eine Datei, ein Passwort, keine Infrastruktur</strong>. Die Verschlüsselung läuft
+            im Browser, auf dem Desktop und im Terminal über Web Crypto. Für die Arbeit wird keine Datei
+            hochgeladen und kein fremdes Backend aufgerufen.</p>
+          <p>Der Container trägt Name, MIME-Type und Größe im verschlüsselten Teil. Ohne Passwort ist
+            damit auch der Dateiname nicht lesbar. Seit v2 arbeitet das Format in Blöcken: Speicherbedarf
+            hängt an der Blockgröße, nicht an der Dateigröße.</p>
+          <div class="note"><strong>Ehrlich gesagt:</strong> 04HM4N erfindet keine Kryptografie. Es legt
+            zwei Standardverfahren fest und beschreibt, wie sie zusammengesetzt werden. Die Sicherheit
+            hängt am Passwort und am Gerät, auf dem die Datei geöffnet wird.</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Thema</th><th>Festlegung</th></tr></thead>
+              <tbody>
+                <tr><td>Ziel</td><td>Eine Datei mit einem Passwort versiegeln und exakt zurückgewinnen</td></tr>
+                <tr><td>Transport</td><td>Keiner. Datei rein, Datei raus</td></tr>
+                <tr><td>Konto</td><td>Keins. Kein Schlüsselbund, kein Key-Server</td></tr>
+                <tr><td>Erkennung</td><td>v2 am Marker <code>04H2</code>, v1 am fehlenden Marker</td></tr>
+                <tr><td>Wiederherstellung</td><td>Nicht möglich. Falsches Passwort heißt: keine Daten</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="sec" id="versionen">
+          <h2><span class="num">02</span>Zwei Container</h2>
+          <p>Es gibt zwei Layouts. Beide tragen dieselbe Kryptografie, beide enden auf
+            <code>.04HM4N</code>. Ein Leser unterscheidet sie an den ersten vier Byte.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Version</th><th>Aufbau</th><th>Status</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><strong>v1</strong></td>
+                  <td class="mono">[16 B Salt][12 B IV][Ciphertext + Tag]</td>
+                  <td>Alt, wird weiter gelesen. Keine Blockverarbeitung.</td>
+                </tr>
+                <tr>
+                  <td><strong>v2</strong></td>
+                  <td class="mono">[34 B Header][Chunk 0][Chunk 1]…</td>
+                  <td>Aktuell. Blockweise, Metadaten im ersten Block, Header als AAD.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Der Leser prüft zuerst, ob die Datei mit <code>04H2</code> beginnt. Wenn nicht, öffnet er sie
+            als v1. Eine v1-Datei bleibt also für immer gültig, und ein v2-Leser braucht keine
+            Nutzerentscheidung.</p>
+        </section>
+
+        <section class="sec" id="container">
+          <h2><span class="num">03</span>Der v2-Container</h2>
+          <p>Der Header ist 34 Byte lang und fest. Er wird bei <em>jedem</em> Block als zusätzliche
+            authentisierte Information (AAD) übergeben. Wer ein Feld ändert, macht damit jeden Block
+            ungültig.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="mono">Offset</th><th class="mono">Bytes</th><th>Feld</th></tr></thead>
+              <tbody>
+                <tr><td class="mono">0</td><td class="mono">4</td><td><strong>Marker</strong> <code>04H2</code> als ASCII</td></tr>
+                <tr><td class="mono">4</td><td class="mono">1</td><td><strong>Version</strong> — <code>2</code></td></tr>
+                <tr><td class="mono">5</td><td class="mono">1</td><td><strong>Flags</strong> — Bit 0 = namenlos, andere Bits müssen 0 sein</td></tr>
+                <tr><td class="mono">6</td><td class="mono">4</td><td><strong>Blockgröße</strong> uint32 big endian, 64 KiB bis 16 MiB</td></tr>
+                <tr><td class="mono">10</td><td class="mono">16</td><td><strong>Salt</strong> — zufällig, pro Datei neu</td></tr>
+                <tr><td class="mono">26</td><td class="mono">8</td><td><strong>Nonce-Präfix</strong> — zufällig, pro Datei neu</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Nach dem Header folgen die Blöcke. Jeder Block ist ein eigener AES-GCM-Aufruf:</p>
+          <div class="code">
+            <div class="code-head"><span>Block i</span></div>
+            <pre>nonce  = noncePrefix (8 B) || counter i (uint32 big endian)
+aad    = die 34 Header-Bytes
+cipher = AES-256-GCM(key, nonce, chunk_plaintext, aad)
+chunk  = cipher || 16 Byte Tag</pre>
+          </div>
+          <p>Alle Blöcke außer dem letzten sind genau <code>blockSize + 16</code> Byte lang. Der Leser
+            berechnet daraus die Blockzahl, ohne die ganze Datei zu lesen. Das ist der Grund, warum eine
+            5-GB-Datei mit wenigen Megabyte Speicher durchläuft.</p>
+          <div class="note"><strong>Warum der Header in die AAD gehört:</strong> Ohne ihn wären Salt und
+            Blockgröße unauthentisierte Eingaben. Ein Angreifer könnte den Salt ersetzen und die Datei als
+            Original vorlegen. Mit AAD ist jede solche Änderung gleichwertig zu einer beschädigten Datei.</div>
+        </section>
+
+        <section class="sec" id="payload">
+          <h2><span class="num">04</span>Der Payload</h2>
+          <p>Der Klartext ist ein Strom aus zwei Teilen: zuerst die Metadaten, dann die Datei. Beides wird
+            gemeinsam in Blöcke geschnitten, damit auch der Name verschlüsselt ist.</p>
+          <div class="code">
+            <div class="code-head"><span>Klartextstrom vor dem Block-Schnitt</span></div>
+            <pre>[ 4 Byte: Länge der Metadaten, uint32 big endian ][ JSON-Metadaten ][ Originaldatei ]</pre>
+          </div>
+          <div class="code">
+            <div class="code-head">
+              <span>Metadaten (JSON, im ersten Block)</span>
+              <button class="copy" type="button" data-copy='{"v":2,"name":"note.md","type":"text/markdown","size":41}'>Copy</button>
+            </div>
+            <pre>{ "v": 2, "name": "note.md", "type": "text/markdown", "size": 41 }</pre>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="mono">Feld</th><th>Bedeutung</th></tr></thead>
+              <tbody>
+                <tr><td class="mono">v</td><td>Payload-Version, heute <code>2</code> (v1 schrieb <code>1</code>)</td></tr>
+                <tr><td class="mono">name</td><td>Originaler Dateiname; leer beim namenlosen Container</td></tr>
+                <tr><td class="mono">type</td><td>MIME-Type; leer beim namenlosen Container</td></tr>
+                <tr><td class="mono">size</td><td>Größe der Originaldatei in Byte. Ein Leser muss sie prüfen</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Beim namenlosen Container setzt der Schreiber Flag-Bit 0 und lässt Name und Typ weg. Die
+            Metadaten bleiben trotzdem im ersten Block, damit die Größe geprüft werden kann.</p>
+          <p>Die Metadaten sind maximal 60 KiB lang. Die Referenz schreibt die Felder in der Reihenfolge
+            <code>v</code>, <code>name</code>, <code>type</code>, <code>size</code> ohne Leerzeichen; ein
+            Leser darf sich nicht darauf verlassen.</p>
+        </section>
+
+        <section class="sec" id="krypto">
+          <h2><span class="num">05</span>Kryptografie</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Rolle</th><th>Verfahren</th><th>Parameter</th></tr></thead>
+              <tbody>
+                <tr><td>Schlüsselableitung</td><td><strong>PBKDF2-HMAC-SHA-256</strong></td><td>300.000 Iterationen, 16-Byte-Salt, 256-Bit-Ausgabe</td></tr>
+                <tr><td>Verschlüsselung</td><td><strong>AES-256-GCM</strong></td><td>256-Bit-Schlüssel, 12-Byte-Nonce, 128-Bit-Tag</td></tr>
+                <tr><td>Zusätzliche Daten</td><td>v2-Header</td><td>34 Byte, bei jedem Block</td></tr>
+                <tr><td>Zufall</td><td>Plattform-CSPRNG</td><td><code>crypto.getRandomValues</code>, 16 + 8 Byte pro Datei</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Der Schlüssel wird einmal pro Datei abgeleitet, nicht pro Block. Salt und Nonce-Präfix sind
+            für jede Datei neu; die Blockzähler sind pro Datei eindeutig. Damit trifft derselbe Nonce nie
+            zweimal auf denselben Schlüssel.</p>
+          <div class="note warn"><strong>Warum PBKDF2 und keine Speicherhärte?</strong> Weil jede
+            Zielumgebung es hat. PBKDF2 ist in Web Crypto, in Node, in Python und in Go vorhanden und
+            überall gleich. Der Preis: gegen GPUs ist es schwächer als Argon2id. Das Passwort bleibt der
+            wichtigste Faktor.</div>
+        </section>
+
+        <section class="sec" id="nachbauen">
+          <h2><span class="num">06</span>Selbst nachbauen</h2>
+          <p>Die Referenz ist eine einzige Datei ohne Abhängigkeiten:
+            <a href="/lib/format.js" target="_blank" rel="noopener">/lib/format.js</a>. Sie läuft im
+            Browser, in Node und im Desktop-Build.</p>
+          <div class="code">
+            <div class="code-head">
+              <span>Kurzform — Puffer ein, Container aus</span>
+              <button class="copy" type="button" data-copy="import { sealBuffer, openBuffer, inspect, verify } from './lib/format.js';
+
+const container = await sealBuffer({
+  passphrase: 'correct horse battery staple',
+  bytes: new TextEncoder().encode('Hallo'),
+  name: 'note.md',
+  type: 'text/markdown',
+  chunkSize: 4 * 1024 * 1024,
+  nameless: false
+});
+
+const opened = await openBuffer({ passphrase, bytes: container });
+// opened.name, opened.type, opened.size, opened.bytes, opened.format
+
+inspect(container);        // ohne Passwort: format, Größe, Blockzahl
+await verify({ passphrase, bytes: container });">Copy</button>
+            </div>
+            <pre>import { sealBuffer, openBuffer, inspect, verify } from './lib/format.js';
+
+const container = await sealBuffer({
+  passphrase: 'correct horse battery staple',
+  bytes: new TextEncoder().encode('Hallo'),
+  name: 'note.md',
+  type: 'text/markdown',
+  chunkSize: 4 * 1024 * 1024,
+  nameless: false
+});
+
+const opened = await openBuffer({ passphrase, bytes: container });
+// opened.name, opened.type, opened.size, opened.bytes, opened.format
+
+inspect(container);        // ohne Passwort: format, Größe, Blockzahl
+await verify({ passphrase, bytes: container });</pre>
+          </div>
+          <p>Für große Dateien nimmt man die Stream-Variante. Sie liest und schreibt blockweise und
+            braucht nur die Blockgröße im Speicher:</p>
+          <div class="code">
+            <div class="code-head"><span>Streaming — eigene Quelle und Senke</span></div>
+            <pre>await sealStream({
+  passphrase,
+  size: file.size,
+  name: file.name,
+  type: file.type,
+  chunkSize: 4 * 1024 * 1024,
+  read: async (start, length) =&gt; new Uint8Array(await file.slice(start, start + length).arrayBuffer()),
+  write: async (chunk) =&gt; { /* Header, dann jeden Block ablegen */ },
+  onProgress: ({ done, total }) =&gt; {}
+});</pre>
+          </div>
+          <h3>Häufige Fehler</h3>
+          <ul>
+            <li>Den Nonce pro Block neu zufällig ziehen. Der Zähler gehört in die letzten 4 Byte.</li>
+            <li>Die AAD weglassen oder den Header neu serialisieren. Es zählen die 34 Byte auf der Platte.</li>
+            <li><code>tagLength</code> weglassen und damit einen kürzeren Tag akzeptieren.</li>
+            <li>Die Metadaten-Länge als little endian lesen. Sie ist big endian.</li>
+            <li>Die Blockzahl aus der Dateigröße falsch rechnen, wenn der letzte Block kürzer ist.</li>
+          </ul>
+        </section>
+
+        <section class="sec" id="vektor">
+          <h2><span class="num">07</span>Testvektor</h2>
+          <p>Ein v2-Container ist immer anders, weil Salt und Nonce-Präfix zufällig sind. Deshalb ist der
+            veröffentlichte Vektor ein <strong>v1-Container</strong> mit festem Salt und festem IV. Er
+            prüft die gemeinsame Kryptografie: PBKDF2, AES-GCM, Tag und den Metadaten-Aufbau.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="mono">Feld</th><th>Wert</th></tr></thead>
+              <tbody>
+                <tr><td class="mono">Passphrase</td><td class="mono">correct horse battery staple</td></tr>
+                <tr><td class="mono">Runden</td><td class="mono">300000</td></tr>
+                <tr><td class="mono">Salt</td><td class="mono">000102030405060708090a0b0c0d0e0f</td></tr>
+                <tr><td class="mono">IV</td><td class="mono">101112131415161718191a1b</td></tr>
+                <tr><td class="mono">Header</td><td class="mono">{&quot;v&quot;:1,&quot;name&quot;:&quot;note.md&quot;,&quot;type&quot;:&quot;text/markdown&quot;,&quot;size&quot;:41}</td></tr>
+                <tr><td class="mono">Container</td><td class="mono">146 Byte</td></tr>
+                <tr><td class="mono">SHA-256</td><td class="mono">846be1f756313b2a25d1e32edf66dd02513191a206d20007608286a8f5bf491d</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Der komplette Container als Hex, 146 Byte:</p>
+          <div class="code">
+            <div class="code-head">
+              <span>vec-01.04HM4N · v1</span>
+              <button class="copy" type="button" data-copy="000102030405060708090a0b0c0d0e0f101112131415161718191a1b042417ee98d8807188f6c68f8e9445a0b7ec2602d48595404d6948a5082fa0c96c3fa606e0d4812d2da3d4b508d61213a2cdfe5e0eaf1c12cd54912380123134bcff52530f02ca6af1bb6a778a3aa52875702d011dc181a2dcf085399fe55ae0d5b18964519d82ef0d5fee0dc763aa142dfa9fa1382a">Copy</button>
+            </div>
+            <pre>000102030405060708090a0b0c0d0e0f 101112131415161718191a1b
+042417ee98d8807188f6c68f8e9445a0b7ec2602d48595404d6948a5082fa0c9
+6c3fa606e0d4812d2da3d4b508d61213a2cdfe5e0eaf1c12cd54912380123134
+bcff52530f02ca6af1bb6a778a3aa52875702d011dc181a2dcf085399fe55ae0
+d5b18964519d82ef0d5fee0dc763aa142dfa9fa1382a</pre>
+          </div>
+          <p>Prüfen: als Datei speichern und mit <code>openBuffer()</code> und der Passphrase öffnen. Das
+            Ergebnis muss <code>note.md</code>, <code>text/markdown</code> und 41 Byte Inhalt liefern,
+            und der SHA-256-Wert muss übereinstimmen. Derselbe Ablauf gilt für v2-Dateien, nur mit
+            beliebigem Salt.</p>
+        </section>
+
+        <section class="sec" id="fehler">
+          <h2><span class="num">08</span>Fehler und Erkennung</h2>
+          <p>Ein Öffner kennt zwei Fehlerfälle, und er unterscheidet sie nicht weiter:</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Situation</th><th>Meldung</th></tr></thead>
+              <tbody>
+                <tr><td>Tag schlägt fehl: falsches Passwort <em>oder</em> veränderte Bytes</td><td class="mono">Falsches Passwort oder beschädigter Container.</td></tr>
+                <tr><td>Marker, Version, Flags, Blockgröße, Metadaten oder Größe passen nicht</td><td class="mono">Keine gültige .04HM4N-Datei.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Die Gleichbehandlung ist Absicht: sie verrät nicht, ob das Passwort fast richtig war oder ob
+            die Datei manipuliert wurde. Der Preis ist eine ungenaue Meldung für den Nutzer.</p>
+          <div class="note bad"><strong>Nichts reparieren.</strong> Ein Leser, der nach einem Tag-Fehler
+            Bytes zurückgibt, gibt Klartext heraus, den ein Angreifer gewählt hat. Abbrechen, melden,
+            fertig.</div>
+          <p>Erkennung bleibt begrenzt: v1 hat keinen Marker, eine beliebige Datei wird also erst beim
+            Tag-Check abgelehnt. v2 erkennt man am Marker, aber auch dort entscheidet erst das Passwort,
+            ob die Datei echt ist.</p>
+        </section>
+
+        <section class="sec" id="bedrohung">
+          <h2><span class="num">09</span>Bedrohungsmodell</h2>
+          <h3>Wogegen es schützt</h3>
+          <ul>
+            <li><strong>Ruhende Dateien.</strong> Backup-Platte, geteilter Ordner, Anhang, verlorener
+              Rechner: ohne Passwort ist der Inhalt nicht lesbar.</li>
+            <li><strong>Metadaten im Container.</strong> Name, MIME-Type und Größe liegen im
+              verschlüsselten Teil. Ein <code>%PDF</code>-Kopf oder ein Dateiname verrät nichts.</li>
+            <li><strong>Stille Veränderung.</strong> Ein geändertes Byte führt zu einem Tag-Fehler, nicht
+              zu falschen Daten — bei v2 zusätzlich für Blockzahl, Blockgröße und Salt.</li>
+            <li><strong>Gleiche Passwörter über Dateien.</strong> Der Salt pro Datei verhindert, dass
+              Vorberechnungen für eine Datei für eine andere gelten.</li>
+          </ul>
+          <h3>Wogegen es nicht schützt</h3>
+          <ul>
+            <li><strong>Schwache Passwörter.</strong> Offline-Raten ist der Hauptangriff. 300.000 Runden
+              machen jeden Versuch teuer, retten aber kein kurzes oder häufiges Passwort.</li>
+            <li><strong>Ein kompromittiertes Gerät.</strong> Malware, Keylogger, eine veränderte Kopie der
+              Seite oder ein bösartiger Browser-Addon sieht Passwort und Klartext im Speicher.</li>
+            <li><strong>Die Länge.</strong> Die Dateigröße ist nicht verborgen. Wer den Container sieht,
+              sieht ungefähr, wie groß der Inhalt ist.</li>
+            <li><strong>Löschung von Spuren.</strong> 04HM4N überschreibt keine Dateien auf der Platte.</li>
+          </ul>
+          <p><strong>Kurz gesagt:</strong> Die Sicherheit ist die Passwortstärke mal die
+            Vertrauenswürdigkeit des Geräts, auf dem geöffnet wird. Nicht mehr und nicht weniger.</p>
+        </section>
+
+        <section class="sec" id="grenzen">
+          <h2><span class="num">10</span>Grenzen</h2>
+          <ul>
+            <li><strong>Blockweise, nicht wirklich streamend.</strong> Die App verarbeitet eine Datei in
+              Blöcken von 4 MiB. Der Speicherbedarf ist klein, das Ergebnis liegt aber als eine Datei im
+              Browser, bis du sie speicherst.</li>
+            <li><strong>Ein Container, eine Datei.</strong> Kein Archiv, keine Ordner, keine Kompression.
+              Mehrere Dateien ergeben mehrere Container.</li>
+            <li><strong>Ein Passwort, kein Empfänger.</strong> Es gibt keinen öffentlichen Schlüssel, keine
+              Mehrfach-Empfänger und keinen Schlüsselwechsel.</li>
+            <li><strong>Keine Rettung.</strong> Es gibt keinen Wiederherstellungscode und keinen
+              Passwort-Hinweis im Container. Passwort weg heißt Daten weg.</li>
+            <li><strong>Alte v1-Dateien</strong> werden ohne Blockverarbeitung gelesen. Eine sehr große
+              v1-Datei braucht weiterhin viel Speicher.</li>
+          </ul>
+        </section>
+
+        <section class="sec" id="werkzeuge">
+          <h2><span class="num">11</span>Browser, CLI, Desktop</h2>
+          <p>Dieselbe Implementierung läuft an drei Stellen. Was auf der Website entsteht, öffnet das
+            Terminal, und umgekehrt.</p>
+          <h3>Kommandozeile</h3>
+          <div class="code">
+            <div class="code-head"><span>Terminal</span></div>
+            <pre>04hm4n seal foto.jpg                 # fragt das Passwort verdeckt ab
+04hm4n open locked_20261209-101500.04HM4N
+04hm4n info locked_20261209-101500.04HM4N   # ohne Passwort
+04hm4n verify locked_20261209-101500.04HM4N # prüft nur</pre>
+          </div>
+          <p>Optionen: <code>--out</code>, <code>--chunk</code>, <code>--nameless</code>,
+            <code>--force</code> und <code>--passphrase-stdin</code> für Skripte. Das Passwort steht nie
+            als Argument in der Prozessliste.</p>
+          <h3>Desktop-App</h3>
+          <p>Die Desktop-App ist ein Electron-Fenster um dieselben Dateien. Sie bringt ein natives
+            Speichern-Fenster, eine Dateizuordnung für <code>.04HM4N</code> und ein deutsches Menü mit.
+            Gebaut wird sie für Linux und Windows; die Windows-Datei entsteht über GitHub Actions.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Weg</th><th>Datei</th><th>Größe</th></tr></thead>
+              <tbody>
+                <tr><td>Browser</td><td>keine Installation</td><td>—</td></tr>
+                <tr><td>Linux</td><td class="mono">04HM4N-2.0.0.AppImage</td><td>ca. 90 MB</td></tr>
+                <tr><td>Windows</td><td class="mono">04HM4N Setup 2.0.0.exe</td><td>ca. 80 MB</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Die Website lässt sich außerdem als App installieren: Service Worker und Manifest liegen
+            bei, die Seite läuft danach ohne Netz.</p>
+        </section>
+
+        <section class="sec" id="discord">
+          <h2><span class="num">12</span>Discord-Bot</h2>
+          <p>Derselbe Container entsteht und öffnet sich auch über den Bot. <code>/encrypt</code> nimmt eine
+            angehängte Datei, fragt in einem Formular nach dem Passwort und schickt den Container zurück.
+            <code>/decrypt</code> und <code>/uncrypt</code> machen das Gegenteil. Eine Channel-ID ist nicht
+            nötig, die Antwort kommt direkt auf die Interaktion.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Grenze</th><th>Wert</th></tr></thead>
+              <tbody>
+                <tr><td>Maximale Datei im Bot</td><td class="mono">20 MiB</td></tr>
+                <tr><td>Maximale Datei auf der Website</td><td>keine feste Grenze, blockweise</td></tr>
+                <tr><td>Passwort im Bot</td><td>mindestens 8 Zeichen beim Verschlüsseln</td></tr>
+                <tr><td>Aufbewahrung</td><td>Auftrag gilt eine Stunde, dann verfällt er</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="sec" id="version">
+          <h2><span class="num">13</span>Versionierung</h2>
+          <ul>
+            <li>v2 trägt Marker und Versionsbyte. Ein Leser, der v2 nicht kennt, öffnet die Datei als v1
+              und scheitert mit „keine gültige Datei“ — er gibt nie falsche Daten zurück.</li>
+            <li>Das Feld <code>v</code> in den Metadaten beschreibt den Payload. Es ist heute
+              informativ.</li>
+            <li>Die Rundenzahl ist fest. Eine Erhöhung wäre ein neues Format, weil der Wert nicht in der
+              Datei steht.</li>
+            <li>Innerhalb von v2 darf sich nur die Blockgröße unterscheiden. Leser akzeptieren 64 KiB bis
+              16 MiB.</li>
+          </ul>
+          <div class="note"><strong>Für Implementierungen:</strong> Verlass dich nur auf das, was in der
+            <a href="/knowledge/04hm4n-format.md" download>Spezifikation</a> steht: Marker, Header,
+            Blockaufbau, PBKDF2 mit 300.000 Runden und der beschriebene Payload.</div>
+        </section>
+
+        <section class="sec" id="faq">
+          <h2><span class="num">14</span>FAQ</h2>
+          <h3>Warum hat v2 einen Marker und v1 nicht?</h3>
+          <p>Weil v1 ohne Blockverarbeitung auskam und ein Marker dort nur verraten hätte, dass eine Datei
+            verschlüsselt ist. v2 braucht eine sichere Unterscheidung, damit alte Dateien weiter öffnen.</p>
+          <h3>Ist ein 20-MB-Container größer als die Datei?</h3>
+          <p>Ja, um 34 Byte Header, 16 Byte Tag pro Block und die Metadaten. Bei 4-MiB-Blöcken sind das
+            etwa 100 Byte plus 16 Byte je angefangenem Block.</p>
+          <h3>Kann ich denselben Container zweimal bauen?</h3>
+          <p>Nur mit festem Salt und festem Nonce-Präfix. Sonst ist jede Versiegelung anders.</p>
+          <h3>Was passiert bei einer abgebrochenen Entschlüsselung?</h3>
+          <p>Nichts wird gespeichert. Der Browser hält das Ergebnis im Speicher, bis du es speicherst oder
+            die Seite neu lädst.</p>
+          <h3>Prüft die Website meine Datei?</h3>
+          <p>Nein. Es gibt keinen Server, der etwas sehen oder zählen könnte. Der Preis: es gibt auch keine
+            Wiederherstellung und keinen Support-Fall, in dem jemand deine Datei retten kann.</p>
+        </section>
+      </main>
+    </div>
+
+    <footer class="site-foot">
+      <p>04HM4N v2 · AES-256-GCM · PBKDF2-SHA-256 · Kein Upload, kein Konto, keine Kopie auf einem Server.</p>
+      <nav aria-label="Fußzeile">
+        <a href="/">Tool</a>
+        <a href="/developer">Whitepaper</a>
+        <a href="/brand">Brand</a>
+      </nav>
+    </footer>
+  </div>
+  <script src="pages.js"></script>
+</body>
+</html>
